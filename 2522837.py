@@ -183,3 +183,52 @@ X_train, X_test, y_train, y_test = train_test_split(
 results["split"] = {"train": int(len(X_train)), "test": int(len(X_test)),
                     "train_churn_rate": round(float(y_train.mean()), 4),
                     "test_churn_rate": round(float(y_test.mean()), 4)}
+
+# ----------------------------------------------------------------------------
+# 5. PREPROCESSING PIPELINE (fitted on training folds only)
+# ----------------------------------------------------------------------------
+def make_preprocessor(scale=True):
+    num_steps = [("imputer", SimpleImputer(strategy="median"))]
+    if scale:
+        num_steps.append(("scaler", StandardScaler()))
+    return ColumnTransformer([
+        ("num", Pipeline(num_steps), numeric_features),
+        ("cat", OneHotEncoder(drop="if_binary", handle_unknown="ignore"), categorical_features),
+    ])
+
+
+models = {
+    "KNN": (Pipeline([("prep", make_preprocessor(True)), ("clf", KNeighborsClassifier())]),
+            {"clf__n_neighbors": [3, 5, 7, 9, 11, 15, 21, 31, 41],
+             "clf__weights": ["uniform", "distance"],
+             "clf__metric": ["euclidean", "manhattan"]}),
+    "Logistic Regression": (Pipeline([("prep", make_preprocessor(True)),
+                                      ("clf", LogisticRegression(solver="liblinear", max_iter=2000,
+                                                                 random_state=SEED))]),
+                            {"clf__C": [0.001, 0.01, 0.1, 1, 10, 100],
+                             "clf__penalty": ["l1", "l2"],
+                             "clf__class_weight": [None, "balanced"]}),
+    "Random Forest": (Pipeline([("prep", make_preprocessor(False)),
+                                ("clf", RandomForestClassifier(random_state=SEED, n_jobs=1))]),
+                      {"clf__n_estimators": [100, 300],
+                       "clf__max_depth": [5, 8, 12, None],
+                       "clf__min_samples_leaf": [1, 5, 10],
+                       "clf__class_weight": [None, "balanced"]}),
+}
+
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)
+
+
+def evaluate(model, name, setting):
+    proba = model.predict_proba(X_test)[:, 1]
+    pred = model.predict(X_test)
+    tn, fp, fn, tp = confusion_matrix(y_test, pred).ravel()
+    return {"Model": name, "Setting": setting,
+            "Accuracy": accuracy_score(y_test, pred),
+            "Precision": precision_score(y_test, pred),
+            "Recall": recall_score(y_test, pred),
+            "F1": f1_score(y_test, pred),
+            "ROC-AUC": roc_auc_score(y_test, proba),
+            "TN": int(tn), "FP": int(fp), "FN": int(fn), "TP": int(tp)}, proba
+
+
