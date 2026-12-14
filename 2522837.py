@@ -85,3 +85,92 @@ X = df.drop(columns=["Churn"])
 numeric_features = ["tenure", "MonthlyCharges", "TotalCharges", "NumAddOns", "AvgMonthlySpend"]
 categorical_features = [c for c in X.columns if c not in numeric_features]
 
+# ----------------------------------------------------------------------------
+# 3. EXPLORATORY DATA ANALYSIS
+# ----------------------------------------------------------------------------
+eda = df.copy()
+
+# 3.1 class distribution
+fig, ax = plt.subplots(1, 2, figsize=(9, 4))
+counts = eda["Churn"].value_counts()
+ax[0].bar(counts.index, counts.values, color=[COLORS[i] for i in counts.index])
+for i, v in enumerate(counts.values):
+    ax[0].text(i, v + 60, f"{v}\n({v / len(eda):.1%})", ha="center")
+ax[0].set_ylim(0, counts.max() * 1.2)
+ax[0].set_title("Churn class distribution")
+ax[0].set_ylabel("Customers")
+ax[1].pie(counts.values, labels=counts.index, autopct="%1.1f%%",
+          colors=[COLORS[i] for i in counts.index], startangle=90)
+ax[1].set_title("Churn proportion")
+savefig("01_class_distribution.png")
+
+# 3.2 numeric distributions
+fig, axes = plt.subplots(1, 3, figsize=(14, 4))
+for ax, col in zip(axes, ["tenure", "MonthlyCharges", "TotalCharges"]):
+    sns.histplot(data=eda, x=col, hue="Churn", kde=True, stat="density", common_norm=False,
+                 palette=COLORS, ax=ax, bins=30)
+    ax.set_title(f"{col} by churn")
+savefig("02_numeric_distributions.png")
+
+# 3.3 boxplots (outlier check)
+fig, axes = plt.subplots(1, 3, figsize=(12, 4))
+for ax, col in zip(axes, ["tenure", "MonthlyCharges", "TotalCharges"]):
+    sns.boxplot(data=eda, x="Churn", y=col, palette=COLORS, ax=ax)
+    ax.set_title(f"{col} by churn")
+savefig("03_boxplots.png")
+
+# 3.4 churn rate for key categorical features
+cat_plot = ["Contract", "InternetService", "PaymentMethod", "TechSupport",
+            "OnlineSecurity", "PaperlessBilling", "SeniorCitizen", "Partner", "Dependents"]
+fig, axes = plt.subplots(3, 3, figsize=(15, 11))
+churn_rates = {}
+for ax, col in zip(axes.ravel(), cat_plot):
+    rate = eda.groupby(col)["Churn"].apply(lambda s: (s == "Yes").mean()).sort_values(ascending=False)
+    churn_rates[col] = {k: round(float(v), 4) for k, v in rate.items()}
+    sns.barplot(x=rate.values * 100, y=rate.index, color="#C44E52", ax=ax)
+    ax.axvline(results["churn_rate"] * 100, color="black", ls="--", lw=1)
+    ax.set_xlabel("Churn rate (%)")
+    ax.set_ylabel("")
+    ax.set_title(col)
+    for i, v in enumerate(rate.values * 100):
+        ax.text(v + 0.5, i, f"{v:.1f}%", va="center", fontsize=9)
+    ax.set_xlim(0, max(rate.values * 100) * 1.2)
+savefig("04_churn_rate_by_category.png")
+results["churn_rates_by_category"] = churn_rates
+
+# 3.5 churn rate by tenure band
+eda["TenureBand"] = pd.cut(eda["tenure"], [-1, 12, 24, 48, 72], labels=["0-12", "13-24", "25-48", "49-72"])
+band = eda.groupby("TenureBand", observed=True)["Churn"].apply(lambda s: (s == "Yes").mean())
+results["churn_by_tenure_band"] = {str(k): round(float(v), 4) for k, v in band.items()}
+plt.figure(figsize=(6, 4))
+sns.barplot(x=band.index.astype(str), y=band.values * 100, color="#C44E52")
+plt.xlabel("Tenure (months)")
+plt.ylabel("Churn rate (%)")
+plt.title("Churn rate by tenure band")
+for i, v in enumerate(band.values * 100):
+    plt.text(i, v + 0.7, f"{v:.1f}%", ha="center")
+savefig("05_churn_by_tenure_band.png")
+
+# 3.6 correlation heatmap (numeric + target)
+corr_df = eda[numeric_features].copy()
+corr_df["Churn"] = y.values
+corr = corr_df.corr()
+plt.figure(figsize=(7, 5.5))
+sns.heatmap(corr, annot=True, fmt=".2f", cmap="RdBu_r", center=0, square=True)
+plt.title("Correlation matrix (numeric features and churn)")
+savefig("06_correlation_heatmap.png")
+results["corr_with_churn"] = {k: round(float(v), 3) for k, v in corr["Churn"].items()}
+results["corr_tenure_totalcharges"] = round(float(corr.loc["tenure", "TotalCharges"]), 3)
+results["corr_monthly_totalcharges"] = round(float(corr.loc["MonthlyCharges", "TotalCharges"]), 3)
+
+# 3.7 Contract x InternetService
+ct = eda.groupby(["Contract", "InternetService"])["Churn"].apply(lambda s: (s == "Yes").mean()).unstack()
+results["churn_contract_internet"] = {k: {kk: round(float(vv), 4) for kk, vv in v.items()} for k, v in ct.to_dict("index").items()}
+plt.figure(figsize=(6.5, 4))
+sns.heatmap(ct * 100, annot=True, fmt=".1f", cmap="Reds")
+plt.title("Churn rate (%) by contract and internet service")
+savefig("07_contract_internet_heatmap.png")
+
+results["summary_stats"] = eda[["tenure", "MonthlyCharges", "TotalCharges"]].describe().round(2).to_dict()
+results["mean_by_churn"] = eda.groupby("Churn")[["tenure", "MonthlyCharges", "TotalCharges"]].mean().round(2).to_dict("index")
+results["median_by_churn"] = eda.groupby("Churn")[["tenure", "MonthlyCharges", "TotalCharges"]].median().round(2).to_dict("index")
