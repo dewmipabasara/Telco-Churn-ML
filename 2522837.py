@@ -174,3 +174,12 @@ savefig("07_contract_internet_heatmap.png")
 results["summary_stats"] = eda[["tenure", "MonthlyCharges", "TotalCharges"]].describe().round(2).to_dict()
 results["mean_by_churn"] = eda.groupby("Churn")[["tenure", "MonthlyCharges", "TotalCharges"]].mean().round(2).to_dict("index")
 results["median_by_churn"] = eda.groupby("Churn")[["tenure", "MonthlyCharges", "TotalCharges"]].median().round(2).to_dict("index")
+
+# ----------------------------------------------------------------------------
+# 4. TRAIN / TEST SPLIT (before any fitting to avoid data leakage)
+# ----------------------------------------------------------------------------
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.20, stratify=y, random_state=SEED)
+results["split"] = {"train": int(len(X_train)), "test": int(len(X_test)),
+                    "train_churn_rate": round(float(y_train.mean()), 4),
+                    "test_churn_rate": round(float(y_test.mean()), 4)}
