@@ -244,3 +244,24 @@ for name, (pipe, grid) in models.items():
     r["CV F1 (train)"] = cv_f1_default
     rows.append(r)
     probas[(name, "Default")] = p
+
+    # Setting B - tuned
+    gs = GridSearchCV(pipe, grid, scoring="f1", cv=cv, n_jobs=-1, refit=True)
+    gs.fit(X_train, y_train)
+    best_params[name] = {k.replace("clf__", ""): v for k, v in gs.best_params_.items()}
+    cv_scores[name] = {"best_cv_f1": round(float(gs.best_score_), 4), "n_candidates": len(gs.cv_results_["params"])}
+    fitted_tuned[name] = gs.best_estimator_
+    r, p = evaluate(gs.best_estimator_, name, "Tuned")
+    r["CV F1 (train)"] = gs.best_score_
+    rows.append(r)
+    probas[(name, "Tuned")] = p
+    print(f"{name}: best params {best_params[name]}  CV F1 {gs.best_score_:.4f}")
+    
+res = pd.DataFrame(rows)
+res.to_csv(OUT / "model_comparison.csv", index=False)
+results["model_comparison"] = res.round(4).to_dict("records")
+results["best_params"] = {k: {kk: (None if vv is None else vv) for kk, vv in v.items()} for k, v in best_params.items()}
+results["cv_info"] = cv_scores
+print(res.round(3).to_string())
+
+
