@@ -325,3 +325,27 @@ top_coef[::-1].plot.barh(ax=axes[1], color=["#C44E52" if v > 0 else "#4C72B0" fo
 axes[1].set_title("Logistic Regression - top 12 coefficients\n(red = raises churn risk)")
 savefig("11_feature_importance.png")
 
+# ----------------------------------------------------------------------------
+# 8. SUBGROUP (FAIRNESS) CHECK - best model on the test set
+# ----------------------------------------------------------------------------
+best_name = res[res["Setting"] == "Tuned"].sort_values("F1", ascending=False).iloc[0]["Model"]
+best_model = fitted_tuned[best_name]
+pred_best = best_model.predict(X_test)
+fair = {}
+for attr in ["gender", "SeniorCitizen"]:
+    fair[attr] = {}
+    for grp in sorted(X_test[attr].unique()):
+        m = (X_test[attr] == grp).values
+        fair[attr][grp] = {"n": int(m.sum()),
+                           "actual_churn_rate": round(float(y_test[m].mean()), 3),
+                           "selection_rate": round(float(pred_best[m].mean()), 3),
+                           "recall": round(float(recall_score(y_test[m], pred_best[m])), 3),
+                           "precision": round(float(precision_score(y_test[m], pred_best[m])), 3),
+                           "false_positive_rate": round(float(((pred_best[m] == 1) & (y_test[m] == 0)).sum() / (y_test[m] == 0).sum()), 3)}
+results["best_model"] = best_name
+results["fairness"] = fair
+print("Fairness check:", json.dumps(fair, indent=1))
+
+with open(OUT / "results.json", "w") as f:
+    json.dump(results, f, indent=2, default=str)
+print("Done. Outputs in", OUT)
