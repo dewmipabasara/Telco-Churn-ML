@@ -232,3 +232,15 @@ def evaluate(model, name, setting):
             "TN": int(tn), "FP": int(fp), "FN": int(fn), "TP": int(tp)}, proba
 
 
+# ----------------------------------------------------------------------------
+# 6. EXPERIMENT A: default hyperparameters  |  EXPERIMENT B: tuned (GridSearchCV)
+# ----------------------------------------------------------------------------
+rows, probas, fitted_tuned, best_params, cv_scores = [], {}, {}, {}, {}
+for name, (pipe, grid) in models.items():
+    # Setting A - defaults
+    base = pipe.fit(X_train, y_train)
+    cv_f1_default = cross_val_score(pipe, X_train, y_train, scoring="f1", cv=cv).mean()
+    r, p = evaluate(base, name, "Default")
+    r["CV F1 (train)"] = cv_f1_default
+    rows.append(r)
+    probas[(name, "Default")] = p
