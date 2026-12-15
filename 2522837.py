@@ -264,4 +264,64 @@ results["best_params"] = {k: {kk: (None if vv is None else vv) for kk, vv in v.i
 results["cv_info"] = cv_scores
 print(res.round(3).to_string())
 
+# ----------------------------------------------------------------------------
+# 7. EVALUATION FIGURES
+# ----------------------------------------------------------------------------
+# 7.1 Confusion matrices (tuned)
+fig, axes = plt.subplots(1, 3, figsize=(14, 4))
+for ax, name in zip(axes, models):
+    cm = confusion_matrix(y_test, fitted_tuned[name].predict(X_test))
+    sns.heatmap(cm, annot=True, fmt="d", cmap="Blues", cbar=False, ax=ax,
+                xticklabels=["Stay", "Churn"], yticklabels=["Stay", "Churn"])
+    ax.set_title(f"{name} (tuned)")
+    ax.set_xlabel("Predicted")
+    ax.set_ylabel("Actual")
+savefig("08_confusion_matrices.png")
+
+# 7.2 ROC curves (tuned) and (default)
+fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+for ax, setting in zip(axes, ["Default", "Tuned"]):
+    for name in models:
+        fpr, tpr, _ = roc_curve(y_test, probas[(name, setting)])
+        auc = roc_auc_score(y_test, probas[(name, setting)])
+        ax.plot(fpr, tpr, label=f"{name} (AUC={auc:.3f})")
+    ax.plot([0, 1], [0, 1], "k--", lw=1)
+    ax.set_xlabel("False positive rate")
+    ax.set_ylabel("True positive rate")
+    ax.set_title(f"ROC curves - {setting} settings")
+    ax.legend(loc="lower right")
+savefig("09_roc_curves.png")
+
+# 7.3 Metric comparison bar chart
+melt = res.melt(id_vars=["Model", "Setting"], value_vars=["Accuracy", "Precision", "Recall", "F1", "ROC-AUC"],
+                var_name="Metric", value_name="Score")
+g = sns.catplot(data=melt, x="Metric", y="Score", hue="Model", col="Setting", kind="bar",
+                height=4.2, aspect=1.35)
+g.set(ylim=(0, 1))
+savefig("10_metric_comparison.png")
+
+# 7.4 Feature importance (RF) and coefficients (LR) with readable names
+def feature_names(pipeline):
+    return pipeline.named_steps["prep"].get_feature_names_out()
+
+
+def clean(n):
+    return n.replace("num__", "").replace("cat__", "")
+
+
+rf = fitted_tuned["Random Forest"]
+imp = pd.Series(rf.named_steps["clf"].feature_importances_, index=[clean(n) for n in feature_names(rf)])
+imp = imp.sort_values(ascending=False).head(12)
+results["rf_top_features"] = {k: round(float(v), 4) for k, v in imp.items()}
+lr = fitted_tuned["Logistic Regression"]
+coef = pd.Series(lr.named_steps["clf"].coef_[0], index=[clean(n) for n in feature_names(lr)])
+top_coef = coef.reindex(coef.abs().sort_values(ascending=False).head(12).index)
+results["lr_top_coefficients"] = {k: round(float(v), 3) for k, v in top_coef.items()}
+
+fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+imp[::-1].plot.barh(ax=axes[0], color="#4C72B0")
+axes[0].set_title("Random Forest - top 12 feature importances")
+top_coef[::-1].plot.barh(ax=axes[1], color=["#C44E52" if v > 0 else "#4C72B0" for v in top_coef[::-1]])
+axes[1].set_title("Logistic Regression - top 12 coefficients\n(red = raises churn risk)")
+savefig("11_feature_importance.png")
 
